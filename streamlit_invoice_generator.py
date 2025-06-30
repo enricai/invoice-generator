@@ -183,7 +183,7 @@ class InvoiceGenerator:
                 scale_factor = min(max_width/img_width, max_height/img_height, 1.0)
                 sig_img.drawWidth = img_width * scale_factor
                 sig_img.drawHeight = img_height * scale_factor
-                
+
                 # Align image to the left
                 sig_img.hAlign = 'LEFT'
 
@@ -221,19 +221,19 @@ def generate_date_range(start_date, end_date):
     """Generate list of (year, month) tuples for the date range."""
     start_year, start_month = parse_date_string(start_date)
     end_year, end_month = parse_date_string(end_date)
-    
+
     dates = []
     current_year, current_month = start_year, start_month
-    
+
     while (current_year, current_month) <= (end_year, end_month):
         dates.append((current_year, current_month))
-        
+
         # Move to next month
         current_month += 1
         if current_month > 12:
             current_month = 1
             current_year += 1
-    
+
     return dates
 
 
@@ -275,11 +275,11 @@ def main():
     # Sidebar for input
     with st.sidebar:
         st.header("Invoice Information")
-        
+
         # Date range selection
         st.subheader("📅 Date Range")
         col1, col2 = st.columns(2)
-        
+
         with col1:
             start_year = st.selectbox(
                 "Start Year",
@@ -292,7 +292,7 @@ def main():
                 format_func=lambda x: f"{x:02d} - {calendar.month_name[x]}",
                 index=datetime.now().month - 1
             )
-        
+
         with col2:
             end_year = st.selectbox(
                 "End Year",
@@ -335,11 +335,11 @@ def main():
 
     with col1:
         st.subheader("Invoice Preview")
-        
+
         # Validate required fields
         required_fields = [full_name, id_number, email, address, service_description]
         missing_fields = []
-        
+
         if not full_name:
             missing_fields.append("Full Name")
         if not id_number:
@@ -388,7 +388,7 @@ def main():
 
     with col2:
         st.subheader("Generate Invoices")
-        
+
         if st.button("🚀 Generate Invoices", type="primary", disabled=bool(missing_fields)):
             if not missing_fields:
                 try:
@@ -400,7 +400,7 @@ def main():
 
                     # Create temporary directory for files
                     temp_dir = tempfile.mkdtemp()
-                    
+
                     # Save signature file if uploaded
                     signature_path = None
                     if signature_file is not None:
@@ -424,7 +424,7 @@ def main():
                         # Get the last day of the month for the invoice date
                         last_day = calendar.monthrange(year, month)[1]
                         invoice_date = datetime(year, month, last_day).strftime("%B %d, %Y")
-                        
+
                         # Prepare invoice data for this month
                         invoice_data = {
                             'initials': initials,
