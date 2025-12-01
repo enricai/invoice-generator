@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """
-Streamlit Monthly Invoice PDF Generator
+Streamlit Monthly/Bi-Monthly Invoice PDF Generator
 A web application for generating professional invoices in PDF format.
+Supports monthly invoices or bi-monthly invoices (two per month: 1-15 and 16-end).
 Users can input their information through a web interface and download generated invoices.
 """
 
@@ -58,9 +59,20 @@ class InvoiceGenerator:
             fontName='Helvetica-Bold'
         ))
 
-    def generate_invoice_number(self, initials, year, month):
-        """Generate invoice number in format: INITIALS-YEAR-MONTH"""
-        return f"{initials.upper()}-{year}-{month:02d}"
+    def generate_invoice_number(self, initials, year, month, period=None):
+        """
+        Generate invoice number in format: INITIALS-YEAR-MONTH[-PERIOD]
+
+        Args:
+            initials: User's initials
+            year: Year as integer
+            month: Month as integer (1-12)
+            period: Optional period number (1 or 2) for bi-monthly invoices
+        """
+        base_number = f"{initials.upper()}-{year}-{month:02d}"
+        if period is not None:
+            return f"{base_number}-{period}"
+        return base_number
 
     def create_invoice(self, invoice_data, output_filename=None):
         """
@@ -76,7 +88,8 @@ class InvoiceGenerator:
             invoice_num = self.generate_invoice_number(
                 invoice_data['initials'],
                 invoice_data['year'],
-                invoice_data['month']
+                invoice_data['month'],
+                invoice_data.get('period')
             )
             output_filename = f"Invoice_{invoice_num}.pdf"
 
@@ -97,7 +110,8 @@ class InvoiceGenerator:
         invoice_number = self.generate_invoice_number(
             invoice_data['initials'],
             invoice_data['year'],
-            invoice_data['month']
+            invoice_data['month'],
+            invoice_data.get('period')
         )
 
         story.append(Paragraph("INVOICE", self.styles['InvoiceTitle']))
@@ -130,7 +144,7 @@ class InvoiceGenerator:
         service_data = [
             ['Service Description', 'Period', 'Amount (USD)'],
             [invoice_data['service_description'],
-             f"{invoice_data['month_name']} {invoice_data['year']}",
+             invoice_data.get('period_display', f"{invoice_data['month_name']} {invoice_data['year']}"),
              f"${invoice_data['amount']:,.2f}"]
         ]
 
@@ -237,6 +251,36 @@ def generate_date_range(start_date, end_date):
     return dates
 
 
+def generate_bimonthly_date_range(start_date, end_date):
+    """
+    Generate list of (year, month, period) tuples for bi-monthly invoices.
+
+    Args:
+        start_date: Start date in YYYY-MM format
+        end_date: End date in YYYY-MM format
+
+    Returns:
+        List of tuples: (year, month, period) where period is 1 or 2
+    """
+    start_year, start_month = parse_date_string(start_date)
+    end_year, end_month = parse_date_string(end_date)
+
+    dates = []
+    current_year, current_month = start_year, start_month
+
+    while (current_year, current_month) <= (end_year, end_month):
+        dates.append((current_year, current_month, 1))  # First period
+        dates.append((current_year, current_month, 2))  # Second period
+
+        # Move to next month
+        current_month += 1
+        if current_month > 12:
+            current_month = 1
+            current_year += 1
+
+    return dates
+
+
 def get_month_name(month_number):
     """Convert month number to name."""
     return calendar.month_name[month_number] if 1 <= month_number <= 12 else "Unknown"
@@ -247,6 +291,41 @@ def get_initials_from_name(full_name):
     words = full_name.strip().split()
     initials = ''.join([word[0].upper() for word in words if word])
     return initials
+
+
+def get_period_info(year, month, period):
+    """
+    Get period-specific date information for bi-monthly invoices.
+
+    Args:
+        year: Year as integer
+        month: Month as integer (1-12)
+        period: Period number (1 or 2)
+
+    Returns:
+        Dictionary with keys:
+        - start_day: First day of period
+        - end_day: Last day of period
+        - invoice_day: Day for invoice date
+        - period_display: Display string (e.g., "January 1-15, 2025")
+    """
+    last_day = calendar.monthrange(year, month)[1]
+    month_name = calendar.month_name[month]
+
+    if period == 1:
+        return {
+            'start_day': 1,
+            'end_day': 15,
+            'invoice_day': 15,
+            'period_display': f"{month_name} 1-15, {year}"
+        }
+    else:  # period == 2
+        return {
+            'start_day': 16,
+            'end_day': last_day,
+            'invoice_day': last_day,
+            'period_display': f"{month_name} 16-{last_day}, {year}"
+        }
 
 
 def create_zip_file(file_paths):
@@ -308,6 +387,14 @@ def main():
 
         single_invoice = st.checkbox("Generate single invoice (use start date only)", value=True)
 
+        # Payment period selection (Monthly or Bi-Monthly)
+        payment_period = st.selectbox(
+            "Payment Period",
+            options=["Monthly", "Bi-Monthly"],
+            index=0,  # Default to Monthly for backward compatibility
+            help="Monthly: One invoice per month. Bi-Monthly: Two invoices per month (1-15 and 16-end)"
+        )
+
         st.subheader("👤 Personal Information")
         full_name = st.text_input("Full Name *", placeholder="John Doe")
         id_number = st.text_input("ID Number *", placeholder="123456789")
@@ -364,24 +451,39 @@ def main():
                 date_info = f"**Date Range:** {calendar.month_name[start_month]} {start_year} to {calendar.month_name[end_month]} {end_year}"
 
             try:
-                date_range = generate_date_range(start_date_str, end_date_str)
+                # Generate date range based on payment period
+                if payment_period == "Bi-Monthly":
+                    date_range = generate_bimonthly_date_range(start_date_str, end_date_str)
+                else:
+                    date_range = generate_date_range(start_date_str, end_date_str)
+
                 initials = get_initials_from_name(full_name)
+
+                # Calculate amount per invoice
+                amount_per_invoice = amount / 2 if payment_period == "Bi-Monthly" else amount
 
                 # Display preview information
                 st.info(f"""
                 **Invoice Summary:**
                 - {date_info}
+                - **Payment Period:** {payment_period}
                 - **Invoices to generate:** {len(date_range)}
-                - **Amount per invoice:** ${amount:,.2f}
-                - **Total amount:** ${amount * len(date_range):,.2f}
+                - **Amount per invoice:** ${amount_per_invoice:,.2f}
+                - **Total amount:** ${amount_per_invoice * len(date_range):,.2f}
                 - **Initials:** {initials}
                 """)
 
                 # Show invoice numbers that will be generated
                 with st.expander("📋 Invoice Numbers to be Generated"):
-                    for year, month in date_range:
-                        invoice_num = f"{initials.upper()}-{year}-{month:02d}"
-                        st.text(f"Invoice_{invoice_num}.pdf - {calendar.month_name[month]} {year}")
+                    if payment_period == "Bi-Monthly":
+                        for year, month, period in date_range:
+                            period_info = get_period_info(year, month, period)
+                            invoice_num = f"{initials.upper()}-{year}-{month:02d}-{period}"
+                            st.text(f"Invoice_{invoice_num}.pdf - {period_info['period_display']}")
+                    else:
+                        for year, month in date_range:
+                            invoice_num = f"{initials.upper()}-{year}-{month:02d}"
+                            st.text(f"Invoice_{invoice_num}.pdf - {calendar.month_name[month]} {year}")
 
             except ValueError as e:
                 st.error(f"Date range error: {e}")
@@ -395,7 +497,13 @@ def main():
                     # Calculate date range
                     start_date_str = f"{start_year}-{start_month:02d}"
                     end_date_str = start_date_str if single_invoice else f"{end_year}-{end_month:02d}"
-                    date_range = generate_date_range(start_date_str, end_date_str)
+
+                    # Generate date range based on payment period
+                    if payment_period == "Bi-Monthly":
+                        date_range = generate_bimonthly_date_range(start_date_str, end_date_str)
+                    else:
+                        date_range = generate_date_range(start_date_str, end_date_str)
+
                     initials = get_initials_from_name(full_name)
 
                     # Create temporary directory for files
@@ -412,24 +520,39 @@ def main():
                     generator = InvoiceGenerator()
                     generated_files = []
 
+                    # Calculate amount per invoice
+                    amount_per_invoice = amount / 2 if payment_period == "Bi-Monthly" else amount
+
                     progress_bar = st.progress(0)
                     status_text = st.empty()
 
-                    for i, (year, month) in enumerate(date_range):
+                    for i, date_tuple in enumerate(date_range):
+                        # Unpack date tuple based on payment period
+                        if payment_period == "Bi-Monthly":
+                            year, month, period = date_tuple
+                            period_info = get_period_info(year, month, period)
+                            invoice_day = period_info['invoice_day']
+                            period_display = period_info['period_display']
+                        else:
+                            year, month = date_tuple
+                            period = None
+                            invoice_day = calendar.monthrange(year, month)[1]
+                            period_display = None
+
                         # Update progress
                         progress = (i + 1) / len(date_range)
                         progress_bar.progress(progress)
                         status_text.text(f"Generating invoice {i + 1} of {len(date_range)}...")
 
-                        # Get the last day of the month for the invoice date
-                        last_day = calendar.monthrange(year, month)[1]
-                        invoice_date = datetime(year, month, last_day).strftime("%B %d, %Y")
+                        # Calculate invoice date
+                        invoice_date = datetime(year, month, invoice_day).strftime("%B %d, %Y")
 
-                        # Prepare invoice data for this month
+                        # Prepare invoice data
                         invoice_data = {
                             'initials': initials,
                             'year': year,
                             'month': month,
+                            'period': period,
                             'month_name': get_month_name(month),
                             'date': invoice_date,
                             'full_name': full_name,
@@ -437,13 +560,17 @@ def main():
                             'email': email,
                             'address': address,
                             'service_description': service_description,
-                            'amount': amount,
+                            'amount': amount_per_invoice,
                             'payment_method': payment_method,
                             'signature_image': signature_path
                         }
 
-                        # Generate filename
-                        invoice_num = generator.generate_invoice_number(initials, year, month)
+                        # Add period display for bi-monthly
+                        if period_display:
+                            invoice_data['period_display'] = period_display
+
+                        # Generate filename with period suffix
+                        invoice_num = generator.generate_invoice_number(initials, year, month, period)
                         output_filename = os.path.join(temp_dir, f"Invoice_{invoice_num}.pdf")
 
                         # Generate the invoice
