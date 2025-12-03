@@ -20,6 +20,15 @@ import tempfile
 import zipfile
 from io import BytesIO
 
+# Import digest functionality
+try:
+    from digest import ui_components, scheduler, invoice_tracker
+    DIGEST_AVAILABLE = True
+except ImportError as e:
+    DIGEST_AVAILABLE = False
+    import logging
+    logging.warning(f"Digest functionality not available: {e}")
+
 class InvoiceGenerator:
     def __init__(self):
         self.styles = getSampleStyleSheet()
@@ -417,6 +426,14 @@ def main():
             help="Upload your signature image to include in the invoice"
         )
 
+        # Digest Settings Section
+        if DIGEST_AVAILABLE:
+            st.markdown("---")
+            ui_components.render_digest_settings(
+                user_id=full_name if full_name else "guest",
+                email=email if email else ""
+            )
+
     # Main content area
     col1, col2 = st.columns([2, 1])
 
@@ -577,6 +594,22 @@ def main():
                         generated_file = generator.create_invoice(invoice_data, output_filename)
                         generated_files.append(generated_file)
 
+                        # Register invoice in digest system if available
+                        if DIGEST_AVAILABLE:
+                            try:
+                                invoice_tracker.register_invoice(
+                                    invoice_number=invoice_num,
+                                    user_id=full_name,
+                                    invoice_date=datetime(year, month, invoice_day).date(),
+                                    amount=amount_per_invoice,
+                                    service_description=service_description,
+                                    payment_method=payment_method,
+                                    period_type='bimonthly' if payment_period == "Bi-Monthly" else 'monthly',
+                                    period=period_display if period_display else f"{get_month_name(month)} {year}"
+                                )
+                            except Exception as e:
+                                logging.warning(f"Failed to register invoice in digest system: {e}")
+
                     progress_bar.progress(1.0)
                     status_text.text("All invoices generated successfully! ✅")
 
@@ -626,4 +659,12 @@ def main():
 
 
 if __name__ == "__main__":
+    # Initialize digest scheduler on startup
+    if DIGEST_AVAILABLE:
+        try:
+            scheduler.initialize()
+        except Exception as e:
+            import logging
+            logging.error(f"Failed to initialize digest scheduler: {e}")
+
     main()

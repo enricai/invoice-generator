@@ -1,0 +1,20 @@
+{
+  "mcpServers": {
+    "core-analysis": {
+      "type": "http",
+      "url": "http://swe-invoice-generator-main-a1b944a6-mcp-core:9540/mcp"
+    },
+    "feature-development": {
+      "type": "http",
+      "url": "http://swe-invoice-generator-main-a1b944a6-mcp-feature:9541/mcp"
+    },
+    "security-deployment": {
+      "type": "http",
+      "url": "http://swe-invoice-generator-main-a1b944a6-mcp-security:9542/mcp"
+    },
+    "architecture-documentation": {
+      "type": "http",
+      "url": "http://swe-invoice-generator-main-a1b944a6-mcp-architecture:9543/mcp"
+    }
+  }
+}

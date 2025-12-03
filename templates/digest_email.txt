@@ -1,0 +1,34 @@
+================================================================
+INVOICE DIGEST
+{{ period_start.strftime('%B %d, %Y') }} - {{ period_end.strftime('%B %d, %Y') }}
+================================================================
+
+{% if invoices %}
+SUMMARY
+--------
+Total Invoices:    {{ summary.total_count }}
+Pending Invoices:  {{ summary.pending_count }}
+Paid Invoices:     {{ summary.paid_count }}
+Total Amount:      ${{ "%.2f"|format(summary.total_amount) }}
+Pending Amount:    ${{ "%.2f"|format(summary.pending_amount) }}
+
+INVOICE DETAILS
+---------------
+{% for invoice in invoices %}
+Invoice #: {{ invoice.invoice_number }}
+Date:      {{ invoice.invoice_date.strftime('%b %d, %Y') }}
+Amount:    ${{ "%.2f"|format(invoice.amount) }}
+Status:    {{ invoice.payment_status.upper() }}
+{% if invoice.service_description %}
+Service:   {{ invoice.service_description }}
+{% endif %}
+---
+{% endfor %}
+{% else %}
+No invoices generated during this period.
+{% endif %}
+
+================================================================
+This is an automated digest from your Invoice Generator.
+Generated on {{ generation_time.strftime('%B %d, %Y at %I:%M %p') }}
+================================================================
